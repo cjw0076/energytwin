@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>EnergyTwin — 소상공인 에너지 진단·지원사업 매칭 (실데이터)</title>
+<style>
+  :root{--bg:#0f1419;--card:#1a212b;--ink:#e8eef5;--mut:#8aa0b6;--acc:#3fb6a8;--warn:#e0a83b;--bad:#e0614b;--good:#5bbd6b;--line:#26313d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'Pretendard',system-ui,'Apple SD Gothic Neo',sans-serif;line-height:1.55}
+  header{padding:28px 22px 18px;border-bottom:1px solid var(--line)}
+  h1{margin:0 0 4px;font-size:1.5rem}
+  .sub{color:var(--mut);font-size:.92rem}
+  .badge{display:inline-block;background:#15302c;color:var(--acc);border:1px solid #2c5a52;border-radius:6px;padding:2px 9px;font-size:.78rem;margin-right:6px}
+  .badge.real{background:#10331a;color:var(--good);border-color:#2f5e3a}
+  main{max-width:1080px;margin:0 auto;padding:20px 18px 60px}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 22px}
+  select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:1rem}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .kpi{font-size:1.7rem;font-weight:700}
+  .kpi.bad{color:var(--bad)}.kpi.good{color:var(--good)}
+  .lbl{color:var(--mut);font-size:.82rem;margin-bottom:4px}
+  .bar{height:9px;background:#0c1117;border-radius:5px;overflow:hidden;margin-top:8px}
+  .bar>i{display:block;height:100%}
+  h2{font-size:1.1rem;margin:26px 0 10px;border-left:3px solid var(--acc);padding-left:10px}
+  table{width:100%;border-collapse:collapse;font-size:.9rem}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+  th{color:var(--mut);font-weight:600}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .prog{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:10px}
+  .prog .ttl{font-weight:700}
+  .prog .meta{color:var(--mut);font-size:.84rem;margin:3px 0 6px}
+  .pill{display:inline-block;border-radius:5px;padding:1px 7px;font-size:.74rem;margin-right:5px}
+  .pill.ok{background:#10331a;color:var(--good)}
+  .pill.no{background:#2a2f37;color:var(--mut)}
+  .reason{font-size:.84rem;color:#bcd}
+  a{color:var(--acc)}
+  .src{font-size:.78rem;color:var(--mut);margin-top:6px;word-break:break-all}
+  .na{color:var(--warn);font-size:.85rem}
+  footer{color:var(--mut);font-size:.8rem;border-top:1px solid var(--line);padding:18px;text-align:center}
+  .note{background:#14202a;border:1px solid #24414f;border-radius:8px;padding:11px 13px;font-size:.85rem;color:#bcd;margin:10px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>EnergyTwin <span class="sub">소상공인 에너지 디지털트윈 — 진단·지원사업 자동매칭</span></h1>
+  <div style="margin-top:8px">
+    <span class="badge real">REAL DATA</span>
+    <span class="sub" id="srcline">로딩 중…</span>
+  </div>
+</header>
+<main>
+  <div class="note" id="datanote"></div>
+  <div class="controls">
+    <label class="lbl">업종</label><select id="sector"></select>
+    <label class="lbl">지역</label><select id="region"></select>
+  </div>
+
+  <div class="grid" id="kpis"></div>
+
+  <h2>동종업종 전국 벤치마크 대비</h2>
+  <div id="bench"></div>
+
+  <h2>절감 시뮬레이션 (벤치마크 갭 기반)</h2>
+  <table id="savings"><thead><tr><th>조치</th><th>유형</th><th class="num">연간 절감(원/호)</th></tr></thead><tbody></tbody></table>
+
+  <h2>신청 가능 공공 지원사업 (action-linking · 실제 출처)</h2>
+  <div id="programs"></div>
+
+  <h2>데이터 미포함 (정직 표기)</h2>
+  <ul id="na"></ul>
+</main>
+<footer id="foot"></footer>
+
+<script>
+const won = n => (Math.round(n)).toLocaleString('ko-KR') + '원';
+let DATA, BYKEY={};
+
+function fillSelectors(){
+  const sectors=[...new Set(DATA.results.map(r=>r.sector))].sort();
+  const sel=document.getElementById('sector');
+  sectors.forEach(s=>{const o=document.createElement('option');o.value=o.textContent=s;sel.appendChild(o);});
+  sel.onchange=()=>{fillRegions();render();};
+  fillRegions();
+}
+function fillRegions(){
+  const s=document.getElementById('sector').value;
+  const regions=DATA.results.filter(r=>r.sector===s).map(r=>r.region);
+  const rsel=document.getElementById('region');rsel.innerHTML='';
+  regions.forEach(rg=>{const o=document.createElement('option');o.value=o.textContent=rg;rsel.appendChild(o);});
+  rsel.onchange=render;
+}
+function cur(){
+  const s=document.getElementById('sector').value, r=document.getElementById('region').value;
+  return BYKEY[s+'|'+r];
+}
+function render(){
+  const R=cur(); if(!R) return;
+  const d=R.diagnosis, o=d.observed, b=d.sector_benchmark, dev=d.deviation_pct;
+  const above = dev.cost>0;
+  document.getElementById('kpis').innerHTML=`
+    <div class="card"><div class="lbl">호당 월 전기요금 (관측)</div><div class="kpi ${above?'bad':'good'}">${won(o.won_per_customer_month)}</div><div class="sub">동종 평균 ${won(b.won_per_customer_month)} · <b>${dev.cost>0?'+':''}${dev.cost}%</b></div></div>
+    <div class="card"><div class="lbl">호당 월 사용량</div><div class="kpi">${o.kwh_per_customer_month.toLocaleString()} kWh</div><div class="sub">평균 대비 ${dev.intensity>0?'+':''}${dev.intensity}%</div></div>
+    <div class="card"><div class="lbl">전력 단가</div><div class="kpi">${o.unit_price_won_per_kwh} 원/kWh</div><div class="sub">평균 ${b.unit_price_won_per_kwh} · ${dev.unit_price>0?'+':''}${dev.unit_price}%</div></div>
+    <div class="card"><div class="lbl">표본 (실데이터)</div><div class="kpi" style="font-size:1.2rem">${o.n_dongs.toLocaleString()}개 법정동</div><div class="sub">${o.months_covered.join(', ')}</div></div>
+    <div class="card" style="border-color:#2f5e3a"><div class="lbl">예상 1년차 편익 (절감+지원)</div><div class="kpi good">${won(R.first_year_benefit_won)}</div><div class="sub">절감 ${won(R.savings_total_won)} + 지원 ${won(R.support_total_won)}</div></div>`;
+
+  const pctbar=(v,col)=>`<div class="bar"><i style="width:${Math.min(100,Math.abs(v))}%;background:${col}"></i></div>`;
+  document.getElementById('bench').innerHTML=`
+    <div class="card"><div class="lbl">호당 월 전기요금: ${won(o.won_per_customer_month)} vs 동종 ${won(b.won_per_customer_month)}</div>
+    ${pctbar(50+dev.cost, above?'var(--bad)':'var(--good)')}
+    <div class="sub" style="margin-top:6px">${R.region} ${R.sector}은(는) 전국 동종업종 평균 대비 ${dev.cost>0?`<b style="color:var(--bad)">${dev.cost}% 높음</b> — 효율 개선 여지 있음`:`<b style="color:var(--good)">${Math.abs(dev.cost)}% 낮음</b> — 효율 양호`}</div></div>`;
+
+  const sb=document.querySelector('#savings tbody');sb.innerHTML='';
+  (d.savings||[]).forEach(s=>{sb.innerHTML+=`<tr><td>${s.measure}</td><td>${s.kind}</td><td class="num">${won(s.annual_won)}</td></tr>`;});
+  if(!d.savings.length) sb.innerHTML='<tr><td colspan=3 class="sub">동종 평균 이하 — 추가 절감 조치 권고 없음</td></tr>';
+
+  const pc=document.getElementById('programs');pc.innerHTML='';
+  R.matched_programs.forEach(m=>{
+    pc.innerHTML+=`<div class="prog">
+      <div class="ttl">${m.name} <span class="pill ${m.eligible?'ok':'no'}">${m.eligible?'적격 매칭':'참고'}</span></div>
+      <div class="meta">${m.agency} · 최대 ${won(m.max_won)} · 유형 ${m.type}</div>
+      <div>${m.summary}</div>
+      <div class="reason">근거: ${m.reason.join(' / ')}</div>
+      <div class="src">출처: <a href="${m.source_url}" target="_blank">${m.source_url}</a> · 신청: <a href="${m.apply_url}" target="_blank">${m.apply_url}</a> · 검증일 ${m.verified_on}</div>
+    </div>`;
+  });
+
+  document.getElementById('na').innerHTML=(d.data_not_available||[]).map(x=>`<li class="na">⚠ ${x}</li>`).join('');
+}
+
+fetch('data.json').then(r=>r.json()).then(j=>{
+  DATA=j; j.results.forEach(r=>BYKEY[r.sector+'|'+r.region]=r);
+  const m=j.meta, es=m.electricity_source||{};
+  document.getElementById('srcline').innerHTML=
+    `${es.name||''} (data.go.kr/15104908) · ${es.rows_used?.toLocaleString()||''}행 사용 / ${es.rows_total?.toLocaleString()||''}행 · ${es.license||''}`;
+  document.getElementById('datanote').innerHTML=
+    `<b>데이터 등급: ${m.data_grade}</b> — ${m.note} 전국 ${j.results.length}개 (업종×지역) 프로파일, 지원사업 ${j.programs.length}건은 실제 정부/공공기관 출처 보유.`;
+  document.getElementById('foot').innerHTML=
+    `EnergyTwin 프로토타입 · 실데이터: 한국전력공사 전력사용량(공공데이터포털, 무인증·무로그인) + 기업마당/기후에너지환경부 지원사업 · ${m.verified_on||''} · 합성 수치 없음`;
+  fillSelectors(); render();
+});
+</script>
+</body>
+</html>
